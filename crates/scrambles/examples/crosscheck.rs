@@ -29,14 +29,14 @@ use tnoodle_min2phase::search::{
 use tnoodle_min2phase::tools;
 use tnoodle_random::JavaRandom;
 use tnoodle_scrambles::puzzles::cube_puzzle::{CubePuzzle, CubeState};
-use tnoodle_scrambles::puzzles::cube_svg;
 use tnoodle_scrambles::{
-    AlgorithmBuilder, MergingMode, Puzzle, PuzzleState, PuzzleType, generate_scramble,
-    generate_seeded_scrambles,
+    AlgorithmBuilder, ColorScheme, MergingMode, Puzzle, PuzzleState, PuzzleType, generate_scramble,
+    generate_scramble_svg_with, generate_seeded_scrambles,
 };
 use tnoodle_solvers::{pyraminx, skewb, two_by_two};
 use tnoodle_sq12phase::full_cube::FullCube;
 use tnoodle_sq12phase::search::{INVERSE_SOLUTION, Search as Sq1Search};
+use tnoodle_svglite::Color;
 
 const NONE: &str = "-";
 
@@ -357,20 +357,90 @@ fn print_min2phase_cases(scale: usize) {
 }
 
 /// Seeded scrambles for every event, compared with Java's `generateSeededScrambles`.
+/// The scrambles for seeds `"a"` and `"tnoodle"` are also drawn.
 fn print_seeded_cases() {
     const SEEDS: [&str; 4] = ["a", "tnoodle", "2026-11-21 round 1", ""];
     for &puzzle in PuzzleType::ALL {
         for seed in SEEDS {
-            let join = |v: Vec<String>| v.join("||").replace('\n', "\\n");
-            let first = join(generate_seeded_scrambles(puzzle, seed, 20));
+            let scrambles = generate_seeded_scrambles(puzzle, seed, 20);
+            let join = |v: &[String]| v.join("||").replace('\n', "\\n");
+            let first = join(&scrambles);
             // Skewb and Pyraminx also prove their text repeats (AD-017).
             let second = if matches!(puzzle, PuzzleType::Skewb | PuzzleType::Pyra) {
-                join(generate_seeded_scrambles(puzzle, seed, 20))
+                join(&generate_seeded_scrambles(puzzle, seed, 20))
             } else {
                 NONE.to_string()
             };
             println!("seeded\t{}\t{seed}\t{first}\t{second}", puzzle.short_name());
+            if let (Some(check), "a" | "tnoodle") = (draw_check(puzzle), seed) {
+                for scramble in &scrambles {
+                    print_draw_case(check, puzzle, None, scramble);
+                }
+            }
         }
+    }
+}
+
+/// The cross-check that compares `puzzle`'s drawings, if it can be drawn.
+fn draw_check(puzzle: PuzzleType) -> Option<&'static str> {
+    match puzzle {
+        PuzzleType::Clock => Some("draw-clock"),
+        PuzzleType::Mega => Some("draw-minx"),
+        PuzzleType::Pyra | PuzzleType::Skewb | PuzzleType::Sq1 => None,
+        _ => Some("draw-cube"),
+    }
+}
+
+/// One drawing for Java to redraw and compare: the scheme as `face=hex`, and
+/// the SVG with tabs and newlines escaped, or `ERR` when drawing fails.
+fn print_draw_case(check: &str, puzzle: PuzzleType, scheme: Option<(&str, &str)>, scramble: &str) {
+    let escape = |s: &str| s.replace('\t', "\\t").replace('\n', "\\n");
+    let colors: ColorScheme = scheme
+        .map(|(face, hex)| (face.to_string(), Color::from_hex(hex).expect("hex")))
+        .into_iter()
+        .collect();
+    let svg = generate_scramble_svg_with(puzzle, scramble, &colors)
+        .map_or_else(|_| "ERR".to_string(), |svg| escape(&svg));
+    let scheme = scheme.map_or_else(|| NONE.to_string(), |(face, hex)| format!("{face}={hex}"));
+    println!(
+        "draw\t{check}\t{}\t{scheme}\t{}\t{svg}",
+        puzzle.short_name(),
+        escape(scramble)
+    );
+}
+
+/// Drawings beyond the seeded ones: the solved 3x3, every solved puzzle, a
+/// partial colour scheme, and moves Java rejects or accepts.
+fn print_draw_cases() {
+    print_draw_case("draw-solved", PuzzleType::Three, None, "");
+    for &puzzle in PuzzleType::ALL {
+        if let Some(check) = draw_check(puzzle) {
+            print_draw_case(check, puzzle, None, "");
+        }
+    }
+    for scramble in ["", "R U F", "R' D2 B L2 F' U"] {
+        print_draw_case(
+            "draw-scheme",
+            PuzzleType::Three,
+            Some(("U", "ff00ff")),
+            scramble,
+        );
+    }
+    for (puzzle, scramble) in [
+        (PuzzleType::Two, "R x"),
+        (PuzzleType::Two, "R y"),
+        (PuzzleType::Two, "R z"),
+        (PuzzleType::Three, "R3"),
+        (PuzzleType::Three, "R x"),
+        (PuzzleType::Clock, "UR7+"),
+        (PuzzleType::Clock, "x"),
+        (PuzzleType::Clock, "y2"),
+        (PuzzleType::Mega, "R+++"),
+        (PuzzleType::Mega, "U3"),
+        (PuzzleType::Mega, "D--"),
+        (PuzzleType::Mega, "U'"),
+    ] {
+        print_draw_case("draw-error", puzzle, None, scramble);
     }
 }
 
@@ -384,24 +454,18 @@ fn main() {
     print_java_random_cases();
     print_min2phase_table_cases();
 
-    // Canonicalization (AlgorithmBuilder) and the app's SVG renderer.
+    // Canonicalization (AlgorithmBuilder).
     for size in 2..=7 {
-        // The solved render lets the checker map this crate's colours to Java's.
-        let solved = cube_svg::render_cube_svg(size, "").replace('\n', "\\n");
-        println!("svg\t{size}\t\t{solved}");
         for _ in 0..40 * scale {
             let alg = messy_algorithm(&mut rng, size, 30, false);
             println!("canon\t{size}\t{alg}\t{}", canonicalize(size, &alg));
-            let svg = cube_svg::render_cube_svg(size, &alg).replace('\n', "\\n");
-            println!("svg\t{size}\t{alg}\t{svg}");
         }
         for _ in 0..10 * scale {
             let alg = messy_algorithm(&mut rng, size, 30, true);
             println!("canonrot\t{size}\t{alg}\t{}", canonicalize(size, &alg));
-            let svg = cube_svg::render_cube_svg(size, &alg).replace('\n', "\\n");
-            println!("svgrot\t{size}\t{alg}\t{svg}");
         }
     }
+    print_draw_cases();
 
     // Small-puzzle solvers: same coordinates in, compare answers.
     for _ in 0..100 * scale {

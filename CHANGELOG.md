@@ -24,6 +24,21 @@ intentional difference.
   (the `Tools` methods of the same names) and `InvalidMove`.
 - `tnoodle_scrambles::puzzle::choose` (`Puzzle.choose`) and
   `PuzzleState::scramble_successor_names`.
+- `tnoodle_scrambles::generate_scramble_svg_with` (`Puzzle.drawScramble(String, Map)`),
+  `default_color_scheme` (`Puzzle.getDefaultColorScheme()`), `face_names`
+  (`Puzzle.getFaceNames()`), `parse_color_scheme` (`Puzzle.parseColorScheme(String)`), the
+  `ColorScheme` map, `DrawError` (`InvalidScrambleException`) and `ColorSchemeError` (the `null`
+  `parseColorScheme` returns). Pyraminx, Skewb and Square-1 have their default schemes but drawing
+  them returns `DrawError::Unsupported` (`PARITY.md`).
+- `tnoodle_scrambles::puzzles::clock::ClockPuzzle` and `ClockState` (`ClockPuzzle`), and
+  `puzzles::megaminx::MegaminxPuzzle` and `MegaminxState` (`MegaminxPuzzle`): models that apply a
+  scramble and draw it.
+- `tnoodle_svglite`: `InvalidHexColor` (`InvalidHexColorException`), `Color::from_rgba`,
+  `invert_color` and `rgb` (`new Color(int)`, `invertColor`, `getRGB`), `java_double`
+  (`Double.toString`), `Svg::set_size` and `get_size` (`setSize`, `getSize`), `Path::translate`
+  (`Path.translate`), and `Transform::concatenate`, `rotate_about`, `get_translate_instance`,
+  `get_rotate_instance`, `get_rotate_instance_about`, `is_identity`, `set_to_identity` and
+  `to_svg_transform` (the `Transform` methods of the same names).
 
 ### Changed (breaking)
 
@@ -59,4 +74,33 @@ intentional difference.
   (`FullCube.randomCube(Random)`).
 - `tnoodle_solvers::{two_by_two, skewb, pyraminx}::random_state` take `&mut JavaRandom`
   (`TwoByTwoSolver`, `SkewbSolver`, `PyraminxSolver` `randomState(Random)`).
+- `tnoodle_scrambles::generate_scramble_svg` returns `Result<String, DrawError>` and draws
+  tnoodle's drawing with tnoodle's default colours (`Puzzle.drawScramble(String, null)`): faces in
+  the order L, D, B, R, U, F, a root with `viewBox`, `version` and `px` sizes, and every element in
+  a group translated by half a pixel. It draws Clock and Megaminx, and rejects the moves tnoodle
+  rejects, such as `x`, `y` and `z` on a 2x2. `puzzles::cube_svg` and its `render_cube_svg` are
+  removed; the cube model draws (`CubePuzzle.CubeState.drawScramble`).
+- `Puzzle::default_color_scheme`, `Puzzle::draw_scramble` and `PuzzleState::draw_scramble` take
+  and return `ColorScheme`, and `Puzzle::face_names` is new (`Puzzle.getDefaultColorScheme()`,
+  `Puzzle.drawScramble`).
+- `tnoodle_svglite::Element` is a struct like Java's (`Element`): the enum variants, `Attrs` and the
+  builder methods `with_fill`, `with_stroke`, `with_stroke_width`, `with_transform`,
+  `with_opacity`, `rect`, `fill`, `stroke`, `stroke_width`, `transform`, `attrs_mut`, `append` and
+  `to_svg_string` are removed. Use `rectangle`, `circle`, `ellipse`, `text`, `group`, `path`,
+  `set_fill`, `set_stroke`, `set_stroke_style`, `set_style`, `set_attribute`, `transform` (which
+  now concatenates), `set_transform`, `append_child` and `to_string` (`Rectangle`, `Circle`,
+  `Ellipse`, `Text`, `Group`, `Path`, `setFill`, `setStroke`, `setStyle`, `setAttribute`,
+  `transform`, `setTransform`, `appendChild`, `toString`). Elements serialize as Java's: tab
+  indents, close tags, `2.0` numbers.
+- `tnoodle_svglite::Svg` derefs to its root `Element` and starts with Java's root attributes;
+  `Svg::append` and the `size` field are removed; use `append_child` and `get_size` (`Svg`).
+- `tnoodle_svglite::Transform::concat` is removed; `concatenate` composes in Java's order.
+  `translate` and `rotate` now change the transform in place; the constructors are
+  `get_translate_instance` and `get_rotate_instance`. `scale` and `to_svg_matrix` are removed;
+  use `to_svg_transform`. `IDENTITY` is unchanged in value (`Transform`).
+- `tnoodle_svglite::Path::close` and `to_d_string` are now `close_path` and `get_d`
+  (`Path.closePath`, `Path.getD`), and `get_d` writes `2.0` numbers.
+- `tnoodle_svglite::Color::GREEN` is `#00ff00` and `ORANGE` is removed (`Color.GREEN`);
+  `from_hex` parses three or six digits and returns `InvalidHexColor`, which replaces
+  `InvalidHexColorError` (`new Color(String)`); `to_hex` never writes the alpha (`Color.toHex`).
 - Every crate is versioned `0.20.0`, after the tnoodle-lib release it mirrors (tnoodle-lib `v0.20.0`).

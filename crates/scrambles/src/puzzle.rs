@@ -2,9 +2,12 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::hash::Hash;
 
 use tnoodle_random::JavaRandom;
-use tnoodle_svglite::{Color, Dimension, Svg};
+use tnoodle_svglite::{Color, Dimension, Element, Svg};
 
 use crate::algorithm_builder::{AlgorithmBuilder, MergingMode};
+
+/// Colours by face name, ordered as Java's `getFaceNames()` sorts them.
+pub type ColorScheme = BTreeMap<String, Color>;
 
 // ---------------------------------------------------------------------------
 // Errors
@@ -90,8 +93,9 @@ pub trait PuzzleState: Clone + Eq + Hash + Send + Sync + Sized {
         self.get_normalized() == other.get_normalized()
     }
 
-    /// Draw this state as an SVG image.
-    fn draw_scramble(&self, colors: &HashMap<String, Color>) -> Svg;
+    /// Draw this state as an SVG image with a complete colour scheme. Port of
+    /// `PuzzleState.drawScramble(Map<String, Color>)`.
+    fn draw_scramble(&self, colors: &ColorScheme) -> Svg;
 
     /// Cost of performing a move. Default is 1.
     fn get_move_cost(&self, _mv: &str) -> i32 {
@@ -147,7 +151,14 @@ pub trait Puzzle: Send + Sync {
 
     fn short_name(&self) -> &str;
     fn long_name(&self) -> &str;
-    fn default_color_scheme(&self) -> HashMap<String, Color>;
+    /// Port of `getDefaultColorScheme()`.
+    fn default_color_scheme(&self) -> ColorScheme;
+
+    /// Port of `getFaceNames()`: the default scheme's names, sorted.
+    fn face_names(&self) -> Vec<String> {
+        self.default_color_scheme().into_keys().collect()
+    }
+
     fn preferred_size(&self) -> Dimension;
     fn solved_state(&self) -> Self::State;
     fn random_move_count(&self) -> i32;
@@ -199,22 +210,35 @@ pub trait Puzzle: Send + Sync {
         state.equals_normalized(&self.solved_state())
     }
 
-    /// Draw a scramble as SVG.
+    /// Draw a scramble as SVG. Port of `Puzzle.drawScramble(scramble, colorScheme)`:
+    /// the given entries merged over the default scheme, the scramble applied
+    /// to the solved state, and every element moved into a group translated by
+    /// half a pixel.
     ///
     /// # Errors
     ///
-    /// [`PuzzleError::InvalidMove`] when the scramble has a move this puzzle does not have.
+    /// [`PuzzleError::InvalidScramble`] with the scramble when it has a move this
+    /// puzzle does not have, where Java throws `InvalidScrambleException`.
     fn draw_scramble(
         &self,
         scramble: &str,
-        color_scheme: Option<&HashMap<String, Color>>,
+        color_scheme: Option<&ColorScheme>,
     ) -> Result<Svg, PuzzleError> {
         let mut colors = self.default_color_scheme();
         if let Some(scheme) = color_scheme {
             colors.extend(scheme.iter().map(|(k, v)| (k.clone(), *v)));
         }
         let state = self.solved_state().apply_algorithm(scramble)?;
-        Ok(state.draw_scramble(&colors))
+        let mut svg = state.draw_scramble(&colors);
+        // Java: "a hack I don't fully understand that prevents aliasing of
+        // vertical and horizontal lines".
+        let mut g = Element::group();
+        for child in svg.take_children() {
+            g.append_child(child);
+        }
+        g.translate(0.5, 0.5);
+        svg.append_child(g);
+        Ok(svg)
     }
 }
 

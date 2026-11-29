@@ -14,12 +14,13 @@ pub mod scramble_cacher;
 
 // Re-export main types
 pub use algorithm_builder::{AlgorithmBuilder, MergingMode};
-pub use puzzle::{Puzzle, PuzzleError, PuzzleState, PuzzleStateAndGenerator};
+pub use puzzle::{ColorScheme, Puzzle, PuzzleError, PuzzleState, PuzzleStateAndGenerator};
 pub use puzzle_registry::PuzzleType;
 pub use puzzles::{
-    ScrambleOptions, SearchBudget, generate_scramble, generate_scramble_svg,
-    generate_scramble_with, generate_scrambles, generate_seeded_scramble,
-    generate_seeded_scrambles, generate_wca_scramble,
+    ColorSchemeError, DrawError, ScrambleOptions, SearchBudget, default_color_scheme, face_names,
+    generate_scramble, generate_scramble_svg, generate_scramble_svg_with, generate_scramble_with,
+    generate_scrambles, generate_seeded_scramble, generate_seeded_scrambles, generate_wca_scramble,
+    parse_color_scheme,
 };
 pub use scramble_cacher::ScrambleCacher;
 pub use tnoodle_random::JavaRandom;

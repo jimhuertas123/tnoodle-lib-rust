@@ -6,6 +6,7 @@ pub struct Dimension {
 }
 
 impl Dimension {
+    #[must_use]
     pub const fn new(width: i32, height: i32) -> Self {
         Self { width, height }
     }

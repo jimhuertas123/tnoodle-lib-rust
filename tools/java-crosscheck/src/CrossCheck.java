@@ -33,8 +33,6 @@ import org.worldcubeassociation.tnoodle.scrambles.PuzzleRegistry;
  */
 public class CrossCheck {
     private static final String NONE = "-";
-    private static final Pattern FILL = Pattern.compile("fill[=:]\"?\\s*(#[0-9a-fA-F]{3,6})");
-    private static final Pattern RECT = Pattern.compile("<rect\\s([^>]*)>");
 
     /** Per check: cases seen, cases that differ, and the first few differences. */
     private static final Map<String, int[]> counts = new LinkedHashMap<>();
@@ -123,34 +121,170 @@ public class CrossCheck {
         }
     }
 
-    /** Sticker colour by position ("x,y") from the rects of a cube SVG. */
-    private static Map<String, String> stickers(String svg) {
+    /**
+     * The same drawing as AD-018 defines it: the same elements in the same
+     * order (as a set where {@code asSet}), the same attributes, fill and
+     * stroke colours exactly, every other number within 1e-9, and style
+     * entries in any order. Returns the first difference, or null.
+     */
+    private static String drawingDiff(org.w3c.dom.Element java, org.w3c.dom.Element rust, String at, boolean asSet) {
+        String here = at + "/" + java.getTagName();
+        if (!java.getTagName().equals(rust.getTagName())) {
+            return here + ": rust has <" + rust.getTagName() + ">";
+        }
+        Map<String, String> ja = attributes(java), ra = attributes(rust);
+        if (!ja.keySet().equals(ra.keySet())) {
+            return here + " attributes: java " + ja.keySet() + " rust " + ra.keySet();
+        }
+        for (String key : ja.keySet()) {
+            String jv = ja.get(key), rv = ra.get(key);
+            boolean same = key.equals("style") ? sameStyle(jv, rv)
+                    : key.equals("fill") || key.equals("stroke") ? jv.equals(rv) : sameNumbers(jv, rv);
+            if (!same) {
+                return here + " " + key + ": java " + jv + " rust " + rv;
+            }
+        }
+        if (!directText(java).equals(directText(rust))) {
+            return here + " text: java " + directText(java) + " rust " + directText(rust);
+        }
+        List<org.w3c.dom.Element> jc = childElements(java), rc = childElements(rust);
+        if (jc.size() != rc.size()) {
+            return here + ": java has " + jc.size() + " children, rust " + rc.size();
+        }
+        if (!asSet) {
+            for (int i = 0; i < jc.size(); i++) {
+                String diff = drawingDiff(jc.get(i), rc.get(i), here + "[" + i + "]", false);
+                if (diff != null) {
+                    return diff;
+                }
+            }
+            return null;
+        }
+        // Java draws Megaminx faces in HashMap order, so match each Java
+        // element to an unused Rust one (AD-018).
+        boolean[] used = new boolean[rc.size()];
+        for (int i = 0; i < jc.size(); i++) {
+            boolean found = false;
+            for (int k = 0; k < rc.size() && !found; k++) {
+                if (!used[k] && drawingDiff(jc.get(i), rc.get(k), here, true) == null) {
+                    used[k] = true;
+                    found = true;
+                }
+            }
+            if (!found) {
+                String only = jc.size() == 1 ? ": " + drawingDiff(jc.get(0), rc.get(0), here, true) : "";
+                return here + ": no rust element matches java child " + i + " " + attributes(jc.get(i)) + only;
+            }
+        }
+        return null;
+    }
+
+    private static Map<String, String> attributes(org.w3c.dom.Element e) {
         Map<String, String> out = new java.util.TreeMap<>();
-        Matcher rect = RECT.matcher(svg);
-        while (rect.find()) {
-            String attrs = rect.group(1);
-            Matcher x = attr("x").matcher(attrs), y = attr("y").matcher(attrs), fill = FILL.matcher(attrs);
-            if (x.find() && y.find() && fill.find()) {
-                String key = Math.round(Double.parseDouble(x.group(1))) + "," + Math.round(Double.parseDouble(y.group(1)));
-                out.put(key, fill.group(1).toLowerCase());
+        org.w3c.dom.NamedNodeMap attrs = e.getAttributes();
+        for (int i = 0; i < attrs.getLength(); i++) {
+            out.put(attrs.item(i).getNodeName(), attrs.item(i).getNodeValue());
+        }
+        return out;
+    }
+
+    private static List<org.w3c.dom.Element> childElements(org.w3c.dom.Element e) {
+        List<org.w3c.dom.Element> out = new ArrayList<>();
+        for (org.w3c.dom.Node n = e.getFirstChild(); n != null; n = n.getNextSibling()) {
+            if (n instanceof org.w3c.dom.Element) {
+                out.add((org.w3c.dom.Element) n);
             }
         }
         return out;
     }
 
-    private static Pattern attr(String name) {
-        return Pattern.compile("\\b" + name + "=\"([-0-9.]+)\"");
+    private static String directText(org.w3c.dom.Element e) {
+        StringBuilder sb = new StringBuilder();
+        for (org.w3c.dom.Node n = e.getFirstChild(); n != null; n = n.getNextSibling()) {
+            if (n.getNodeType() == org.w3c.dom.Node.TEXT_NODE) {
+                sb.append(n.getNodeValue());
+            }
+        }
+        return sb.toString().trim();
     }
 
-    /** Rust colour to Java colour, per cube size, learned from the solved renders. */
-    private static final Map<Integer, Map<String, String>> colourMap = new java.util.HashMap<>();
+    private static final Pattern NUMBER = Pattern.compile("[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?");
 
-    private static String javaSvg(CubePuzzle puzzle, String alg) {
-        try {
-            return puzzle.drawScramble(alg, null).toString();
-        } catch (Throwable t) {
-            return "";
+    /** The text with every number replaced by one placeholder, then the numbers. */
+    private static boolean sameNumbers(String a, String b) {
+        List<Double> na = new ArrayList<>(), nb = new ArrayList<>();
+        String sa = numbers(a, na), sb = numbers(b, nb);
+        if (!sa.equals(sb) || na.size() != nb.size()) {
+            return false;
         }
+        for (int i = 0; i < na.size(); i++) {
+            if (!(Math.abs(na.get(i) - nb.get(i)) <= 1e-9)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String numbers(String s, List<Double> out) {
+        Matcher m = NUMBER.matcher(s);
+        StringBuffer shape = new StringBuffer();
+        while (m.find()) {
+            out.add(Double.parseDouble(m.group()));
+            m.appendReplacement(shape, "N");
+        }
+        m.appendTail(shape);
+        return shape.toString();
+    }
+
+    private static boolean sameStyle(String a, String b) {
+        Map<String, String> sa = style(a), sb = style(b);
+        if (!sa.keySet().equals(sb.keySet())) {
+            return false;
+        }
+        for (String key : sa.keySet()) {
+            if (!sameNumbers(sa.get(key), sb.get(key))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Map<String, String> style(String s) {
+        Map<String, String> out = new java.util.TreeMap<>();
+        for (String entry : s.split(";")) {
+            int colon = entry.indexOf(':');
+            if (colon > 0) {
+                out.put(entry.substring(0, colon).trim(), entry.substring(colon + 1).trim());
+            }
+        }
+        return out;
+    }
+
+    private static org.w3c.dom.Element parseSvg(String svg) throws Exception {
+        javax.xml.parsers.DocumentBuilder builder =
+                javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder();
+        return builder.parse(new org.xml.sax.InputSource(new java.io.StringReader(svg))).getDocumentElement();
+    }
+
+    /** Java's drawing of the case, or ERR where Java rejects the scramble. */
+    private static String javaDrawing(String shortName, String scheme, String scramble) {
+        Map<String, org.worldcubeassociation.tnoodle.svglite.Color> colors = null;
+        try {
+            if (!scheme.equals(NONE)) {
+                String[] entry = scheme.split("=");
+                colors = new java.util.HashMap<>();
+                colors.put(entry[0], new org.worldcubeassociation.tnoodle.svglite.Color(entry[1]));
+            }
+            return registry(shortName).drawScramble(scramble, colors).toString();
+        } catch (org.worldcubeassociation.tnoodle.scrambles.InvalidScrambleException e) {
+            return "ERR";
+        } catch (Exception e) {
+            return "PANIC " + e;
+        }
+    }
+
+    private static String unescape(String s) {
+        return s.replace("\\t", "\t").replace("\\n", "\n");
     }
 
     private static Puzzle registry(String shortName) {
@@ -242,29 +376,23 @@ public class CrossCheck {
                                 size + "x" + size + " " + f[2] + "\n      java: " + java + "\n      rust: " + f[3]);
                         break;
                     }
-                    case "svg":
-                    case "svgrot": {
-                        int size = Integer.parseInt(f[1]);
-                        Map<String, String> java = stickers(javaSvg(cubes[size], f[2]));
-                        Map<String, String> rust = stickers(f[3].replace("\\n", "\n"));
-                        if (f[2].isEmpty()) {
-                            // Same sticker positions, and each Rust colour stands for one Java colour.
-                            Map<String, String> map = new java.util.HashMap<>();
-                            boolean consistent = java.keySet().equals(rust.keySet());
-                            for (String pos : rust.keySet()) {
-                                String prev = map.put(rust.get(pos), java.get(pos));
-                                consistent &= prev == null || prev.equals(java.get(pos));
+                    case "draw": {
+                        String check = f[1], shortName = f[2], scheme = f[3];
+                        String scramble = unescape(f[4]), rust = unescape(f[5]);
+                        String java = javaDrawing(shortName, scheme, scramble);
+                        String diff;
+                        if (java.equals("ERR") || rust.equals("ERR") || java.startsWith("PANIC")) {
+                            diff = java.equals(rust) ? null : "java " + (java.equals("ERR") || java.startsWith("PANIC") ? java : "draws it")
+                                    + ", rust " + (rust.equals("ERR") ? "ERR" : "draws it");
+                        } else {
+                            try {
+                                diff = drawingDiff(parseSvg(java), parseSvg(rust), "", shortName.equals("minx"));
+                            } catch (Exception e) {
+                                diff = "unparsable: " + e.getMessage();
                             }
-                            consistent &= new java.util.HashSet<>(map.values()).size() == map.size();
-                            colourMap.put(size, map);
-                            record("svg-solved-layout", consistent, size + "x" + size + " java " + java + "\n      rust " + rust);
-                            break;
                         }
-                        Map<String, String> translated = new java.util.TreeMap<>();
-                        Map<String, String> map = colourMap.get(size);
-                        rust.forEach((pos, colour) -> translated.put(pos, map.getOrDefault(colour, colour)));
-                        record(f[0], java.equals(translated),
-                                size + "x" + size + " " + f[2] + "\n      java: " + java + "\n      rust: " + translated);
+                        record(check, diff == null, shortName + " '" + f[4] + "'"
+                                + (scheme.equals(NONE) ? "" : " scheme " + scheme) + "\n      " + diff);
                         break;
                     }
                     case "222": {
