@@ -5,7 +5,7 @@ Run rel: `cargo test --release -p tnoodle-svglite -p tnoodle-scrambles --lib`
 Run xcheck: `JUDGE_COUNT=0 tools/java-crosscheck/run.sh 1 1`
 Plan: `.specs/features/mirror-images/plan.md`
 
-20 checks in 5 slices · 4 one-way doors · 0 open, of which 0 block
+24 checks in 5 slices (C22-C24 from the Verifier) · 4 one-way doors · 0 open, of which 0 block
 
 The proof pass runs `Run rel` and `Run xcheck` once each plus three lone commands, about 30 minutes
 in all (AD-021): `JUDGE_COUNT=0` skips plan 1's unseeded judge, which this feature does not touch.
@@ -91,6 +91,19 @@ Proof: `tools/java-crosscheck/selftest.sh`
 **C21** - Every crate is at `0.20.0`, and `CHANGELOG.md` names every removed or changed public `svglite` and drawing item with its Java counterpart (AC 17)
 Proof: `tools/tests/versions_and_changelog.sh`
 
+### Verifier findings
+
+**C22** - A scramble with a leading separator, or with whitespace Java's `\s` does not match, returns `Err(DrawError::InvalidScramble)`: 3x3 `" R"`, `"R\u{A0}U"`, Clock `" UR1+"`, Megaminx `"\nR++ D--"`; Java agrees on these and on `"\nR"`, `"\u{0B}R"`, `"R\u{2003}U"`, `"R\u{85}U"`, `"\tR++"`, and draws `"R \t U \n"` (Verifier finding 1)
+Proof: run rel | puzzles::drawing::tests::invalid_cube_moves_are_errors ... ok
+Proof: run rel | puzzle::tests::split_algorithm_basic ... ok
+Proof: run xcheck | draw-error OK
+
+**C23** - `Color::from_hex` reads the digits Java's `parseInt(s, 16)` reads: fullwidth `"ＡＢＣ"` gives `#aabbcc`, `"１２３"` gives `#112233`, Arabic-Indic `"٠١٢٣٤٥"` gives `#012345`, `"-00001"` gives `#ffffff`; `"+"`, `"-ab"`, supplementary digits and fullwidth `G` are errors (Verifier finding 2)
+Proof: run rel | color::tests::from_hex_matches_java ... ok
+
+**C24** - 240 messy algorithms and 60 with rotations, 2x2 to 7x7, draw the same drawing as Java's or are rejected by both (Verifier finding 3)
+Proof: run xcheck | draw-cube OK
+
 ## Coverage
 
 | Set (size) | Member -> proof | Unproven |
@@ -125,7 +138,7 @@ Proof: `tools/tests/versions_and_changelog.sh`
 ## Handoff
 
 - **Settled mid-build:** none
-- **Dispatched:** none
+- **Dispatched:** Verifier (fresh sub-agent) at `51e41a3`, diff `86e520b..51e41a3`, 2026-11-29 - returned FAIL with 4 findings, closed by `3b89edf`; resumed at `3b89edf` to judge C22-C24 - returned PASS
 - **Boundary:** none closed yet
 - **Abandoned:** none
 - **Found mid-build:** C2's size was miscomputed as 146x110 when the checks were written; Java's `getPreferredSize()` for the 3x3 is 130x98, corrected before its test existed. AC 7's example `"00f,ff0,0f0,f80,f00,fff"` does not give the defaults in Java either (`f80` is `#ff8800`, the default L is `#ff8000`); the example is now `ff8000`, and the test also pins `f80` to `#ff8800`. Parsed colours carry Java's alpha 0, so schemes are compared by hex. The first cross-check run failed Megaminx because the set comparison compared the group's children in order; the drawings matched element for element, and the comparator now recurses as a set, with a Megaminx row in the self-test proving it still fails on one wrong colour.
