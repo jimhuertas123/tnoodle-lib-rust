@@ -3,7 +3,7 @@
   "promote_threshold": 2,
   "window_days": 45,
   "quarantine_threshold": 2,
-  "next_id": 5,
+  "next_id": 9,
   "lessons": [
     {
       "id": "L-001",
@@ -76,6 +76,78 @@
       ],
       "created": "2026-11-22T05:53:12Z",
       "last_seen": "2026-11-22T05:53:12Z"
+    },
+    {
+      "id": "L-005",
+      "key": "ac_gap::port java s string splitting and trim exactly regex s and string trim are ascii only and a leading separator yields an empty token unlike rust s unicode split whitespace",
+      "text": "Port Java's string splitting and trim exactly: regex \\s and String.trim are ASCII-only and a leading separator yields an empty token, unlike Rust's Unicode split_whitespace.",
+      "signal": "ac_gap",
+      "scope": "scrambles",
+      "status": "candidate",
+      "features": [
+        "mirror-images"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C22 (verification.md finding 1) (scrambles)"
+      ],
+      "created": "2026-11-29T20:53:37Z",
+      "last_seen": "2026-11-29T20:53:37Z"
+    },
+    {
+      "id": "L-006",
+      "key": "ac_gap::java s integer parseint reads every unicode decimal digit and fullwidth letter generate digit tables from the jdk instead of assuming ascii",
+      "text": "Java's Integer.parseInt reads every Unicode decimal digit and fullwidth letter; generate digit tables from the JDK instead of assuming ASCII.",
+      "signal": "ac_gap",
+      "scope": "svglite",
+      "status": "candidate",
+      "features": [
+        "mirror-images"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C23 (verification.md finding 2) (svglite)"
+      ],
+      "created": "2026-11-29T20:53:37Z",
+      "last_seen": "2026-11-29T20:53:37Z"
+    },
+    {
+      "id": "L-007",
+      "key": "weak_test::when a cross check case family is replaced carry its inputs over to the new comparison so coverage of rare moves is not lost",
+      "text": "When a cross-check case family is replaced, carry its inputs over to the new comparison so coverage of rare moves is not lost.",
+      "signal": "weak_test",
+      "scope": "crosscheck",
+      "status": "candidate",
+      "features": [
+        "mirror-images"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C24 (verification.md finding 3) (crosscheck)"
+      ],
+      "created": "2026-11-29T20:53:37Z",
+      "last_seen": "2026-11-29T20:53:37Z"
+    },
+    {
+      "id": "L-008",
+      "key": "weak_test::match changelog item names as whole backticked words inside the release section not as substrings anywhere in the file",
+      "text": "Match changelog item names as whole backticked words inside the release section, not as substrings anywhere in the file.",
+      "signal": "weak_test",
+      "scope": "tools",
+      "status": "candidate",
+      "features": [
+        "mirror-images"
+      ],
+      "recurrence": 1,
+      "harmful": 0,
+      "evidence": [
+        "C21 (verification.md finding 4) (tools)"
+      ],
+      "created": "2026-11-29T20:53:37Z",
+      "last_seen": "2026-11-29T20:53:37Z"
     }
   ]
 }

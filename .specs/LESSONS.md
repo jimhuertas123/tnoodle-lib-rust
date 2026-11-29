@@ -38,6 +38,30 @@ Seen once or not yet corroborated. Tracked, not trusted.
 - evidence: C12 (crosscheck)
 - last seen: 2026-11-22T05:53:12Z
 
+### L-005 - Port Java's string splitting and trim exactly: regex \s and String.trim are ASCII-only and a leading separator yields an empty token, unlike Rust's Unicode split_whitespace.
+- signal: `ac_gap` · recurrence: 1 feature(s) · scope: `scrambles` · harmful: 0
+- features: mirror-images
+- evidence: C22 (verification.md finding 1) (scrambles)
+- last seen: 2026-11-29T20:53:37Z
+
+### L-006 - Java's Integer.parseInt reads every Unicode decimal digit and fullwidth letter; generate digit tables from the JDK instead of assuming ASCII.
+- signal: `ac_gap` · recurrence: 1 feature(s) · scope: `svglite` · harmful: 0
+- features: mirror-images
+- evidence: C23 (verification.md finding 2) (svglite)
+- last seen: 2026-11-29T20:53:37Z
+
+### L-007 - When a cross-check case family is replaced, carry its inputs over to the new comparison so coverage of rare moves is not lost.
+- signal: `weak_test` · recurrence: 1 feature(s) · scope: `crosscheck` · harmful: 0
+- features: mirror-images
+- evidence: C24 (verification.md finding 3) (crosscheck)
+- last seen: 2026-11-29T20:53:37Z
+
+### L-008 - Match changelog item names as whole backticked words inside the release section, not as substrings anywhere in the file.
+- signal: `weak_test` · recurrence: 1 feature(s) · scope: `tools` · harmful: 0
+- features: mirror-images
+- evidence: C21 (verification.md finding 4) (tools)
+- last seen: 2026-11-29T20:53:37Z
+
 ## Quarantined (failed when applied - ignore)
 
 A confirmed lesson that recurred alongside failure. Kept for the maintainer to review.
