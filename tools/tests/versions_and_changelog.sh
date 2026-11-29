@@ -31,6 +31,8 @@ missing_java=$(perl -0ne '
 # A public signature removed from a source file and found nowhere in the tree after
 # normalising whitespace and digit separators was removed or changed: CHANGELOG names it.
 normalise() { perl -0777 -pe 's/\s+//g; s/\b(0x[0-9A-Fa-f_]+|\d[\d_]*)/($1 =~ s#_##gr)/ge; s/,\)/)/g'; }
+# The release section only, so an older entry cannot stand in for this release's.
+section="$(perl -0ne '/^## '"$version"'\n(.*?)(?=^## |\z)/ms and print $1' "$changelog")"
 base="$(git merge-base main HEAD)" || fail "no merge base with main"
 tree="$(cat crates/*/src/*.rs crates/*/src/*/*.rs 2>/dev/null | normalise)"
 status=0
@@ -39,7 +41,8 @@ while IFS= read -r line; do
     case "$tree" in *"$sig"*) continue ;; esac
     name="$(printf '%s' "$line" | perl -ne 'print $2 if /pub (fn|struct|enum|const|static|type|trait|mod) (\w+)/')"
     [ -n "$name" ] || continue
-    if ! grep -q "$name" "$changelog"; then
+    # The name as a whole word inside backticks: `concat` is not satisfied by `concatenate`.
+    if ! NAME="$name" perl -0ne 'exit(/`[^`]*\b\Q$ENV{NAME}\E\b[^`]*`/ ? 0 : 1)' <<<"$section"; then
         echo "FAIL: CHANGELOG.md does not mention changed public item $name (${line#-})"
         status=1
     fi

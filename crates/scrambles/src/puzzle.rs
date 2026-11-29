@@ -493,14 +493,22 @@ impl<S> SortedBuckets<S> {
 // Utilities
 // ---------------------------------------------------------------------------
 
-/// Split a scramble algorithm string into individual moves.
+/// Split a scramble into moves. Port of `AlgorithmBuilder.splitAlgorithm`:
+/// nothing when `trim()` leaves nothing, otherwise `split("\\s+")`, so a
+/// leading separator gives an empty first move (which no puzzle has) and only
+/// ASCII whitespace separates moves.
 #[must_use]
 pub fn split_algorithm(algorithm: &str) -> Vec<&str> {
-    let trimmed = algorithm.trim();
-    if trimmed.is_empty() {
+    // Java's trim() strips every char up to U+0020; regex `\s` is [ \t\n\x0B\f\r].
+    if algorithm.trim_matches(|c| c <= ' ').is_empty() {
         return Vec::new();
     }
-    trimmed.split_whitespace().collect()
+    let mut pieces = algorithm.split([' ', '\t', '\n', '\u{0B}', '\u{0C}', '\r']);
+    let first = pieces.next().unwrap_or_default();
+    // A run of separators is one split; Java drops trailing empty strings.
+    std::iter::once(first)
+        .chain(pieces.filter(|p| !p.is_empty()))
+        .collect()
 }
 
 /// Pick a random key from a `HashMap`.
@@ -528,6 +536,11 @@ mod tests {
     fn split_algorithm_basic() {
         assert_eq!(split_algorithm("R U R' F"), vec!["R", "U", "R'", "F"]);
         assert_eq!(split_algorithm(""), Vec::<&str>::new());
-        assert_eq!(split_algorithm("  R  U  "), vec!["R", "U"]);
+        // Java: "  R  U  ".split("\\s+") is ["", "R", "U"].
+        assert_eq!(split_algorithm("  R  U  "), vec!["", "R", "U"]);
+        assert_eq!(split_algorithm("R\n\tU  "), vec!["R", "U"]);
+        assert_eq!(split_algorithm(" \n\u{0B} "), Vec::<&str>::new());
+        assert_eq!(split_algorithm("R\u{A0}U"), vec!["R\u{A0}U"]);
+        assert_eq!(split_algorithm("R\u{85}U"), vec!["R\u{85}U"]);
     }
 }

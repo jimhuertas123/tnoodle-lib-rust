@@ -212,6 +212,9 @@ public class CrossCheck {
 
     /** The text with every number replaced by one placeholder, then the numbers. */
     private static boolean sameNumbers(String a, String b) {
+        if (a.startsWith("#") || b.startsWith("#")) {
+            return a.equals(b); // a colour, wherever it appears, compares exactly
+        }
         List<Double> na = new ArrayList<>(), nb = new ArrayList<>();
         String sa = numbers(a, na), sb = numbers(b, nb);
         if (!sa.equals(sb) || na.size() != nb.size()) {

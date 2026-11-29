@@ -329,6 +329,12 @@ mod tests {
             (PuzzleType::Two, "R y"),
             (PuzzleType::Two, "R z"),
             (PuzzleType::Three, "R3"),
+            // Java's splitAlgorithm: a leading separator is an empty move, and
+            // only ASCII whitespace separates moves.
+            (PuzzleType::Three, " R"),
+            (PuzzleType::Three, "R\u{A0}U"),
+            (PuzzleType::Clock, " UR1+"),
+            (PuzzleType::Mega, "\nR++ D--"),
         ] {
             assert_eq!(
                 generate_scramble_svg(puzzle, scramble),

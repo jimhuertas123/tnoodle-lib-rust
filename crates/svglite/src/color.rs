@@ -56,14 +56,13 @@ impl Color {
     /// other than 3 or 6) or `NumberFormatException` (a digit that is not hex).
     pub fn from_hex(html_hex: &str) -> Result<Self, InvalidHexColor> {
         let hex = html_hex.strip_prefix('#').unwrap_or(html_hex);
-        let digits: Vec<char> = hex.chars().collect();
-        let six: String = match digits.len() {
-            3 => digits.iter().flat_map(|&c| [c, c]).collect(),
+        // Java's String.length() counts UTF-16 units, and charAt reads them.
+        let six: String = match hex.encode_utf16().count() {
+            3 => hex.chars().flat_map(|c| [c, c]).collect(),
             6 => hex.to_string(),
             _ => return Err(InvalidHexColor(hex.to_string())),
         };
-        // Java's parseInt accepts a leading sign, as i32::from_str_radix does.
-        let rgba = i32::from_str_radix(&six, 16).map_err(|_| InvalidHexColor(six.clone()))?;
+        let rgba = java_parse_hex(&six).ok_or_else(|| InvalidHexColor(six.clone()))?;
         #[allow(clippy::cast_sign_loss, reason = "Java reads the int's bits as rgba")]
         Ok(Self::from_rgba(rgba as u32))
     }
@@ -92,6 +91,77 @@ impl fmt::Display for Color {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.to_hex())
     }
+}
+
+/// Every character Java 17's `Character.digit(c, 16)` reads as a digit, as
+/// runs of consecutive characters with consecutive values: (first, last,
+/// value of first). Generated from the JDK; supplementary characters reach
+/// `parseInt` as surrogates, which are never digits.
+const JAVA_HEX_DIGITS: [(u32, u32, u32); 41] = [
+    (0x0030, 0x0039, 0),
+    (0x0041, 0x0046, 10),
+    (0x0061, 0x0066, 10),
+    (0x0660, 0x0669, 0),
+    (0x06F0, 0x06F9, 0),
+    (0x07C0, 0x07C9, 0),
+    (0x0966, 0x096F, 0),
+    (0x09E6, 0x09EF, 0),
+    (0x0A66, 0x0A6F, 0),
+    (0x0AE6, 0x0AEF, 0),
+    (0x0B66, 0x0B6F, 0),
+    (0x0BE6, 0x0BEF, 0),
+    (0x0C66, 0x0C6F, 0),
+    (0x0CE6, 0x0CEF, 0),
+    (0x0D66, 0x0D6F, 0),
+    (0x0DE6, 0x0DEF, 0),
+    (0x0E50, 0x0E59, 0),
+    (0x0ED0, 0x0ED9, 0),
+    (0x0F20, 0x0F29, 0),
+    (0x1040, 0x1049, 0),
+    (0x1090, 0x1099, 0),
+    (0x17E0, 0x17E9, 0),
+    (0x1810, 0x1819, 0),
+    (0x1946, 0x194F, 0),
+    (0x19D0, 0x19D9, 0),
+    (0x1A80, 0x1A89, 0),
+    (0x1A90, 0x1A99, 0),
+    (0x1B50, 0x1B59, 0),
+    (0x1BB0, 0x1BB9, 0),
+    (0x1C40, 0x1C49, 0),
+    (0x1C50, 0x1C59, 0),
+    (0xA620, 0xA629, 0),
+    (0xA8D0, 0xA8D9, 0),
+    (0xA900, 0xA909, 0),
+    (0xA9D0, 0xA9D9, 0),
+    (0xA9F0, 0xA9F9, 0),
+    (0xAA50, 0xAA59, 0),
+    (0xABF0, 0xABF9, 0),
+    (0xFF10, 0xFF19, 0),
+    (0xFF21, 0xFF26, 10),
+    (0xFF41, 0xFF46, 10),
+];
+
+fn java_hex_digit(c: char) -> Option<i32> {
+    let c = u32::from(c);
+    JAVA_HEX_DIGITS
+        .iter()
+        .find(|&&(first, last, _)| (first..=last).contains(&c))
+        .and_then(|&(first, _, value)| i32::try_from(value + c - first).ok())
+}
+
+/// Port of `Integer.parseInt(s, 16)` for at most six digits: an optional
+/// leading sign, then Java's hex digits.
+fn java_parse_hex(s: &str) -> Option<i32> {
+    let mut chars = s.chars().peekable();
+    let negative = match chars.peek() {
+        Some('-') => true,
+        Some('+') => false,
+        _ => return chars.try_fold(0, |n: i32, c| Some(n * 16 + java_hex_digit(c)?)),
+    };
+    chars.next();
+    chars.peek()?;
+    let n = chars.try_fold(0, |n: i32, c| Some(n * 16 + java_hex_digit(c)?))?;
+    Some(if negative { -n } else { n })
 }
 
 /// A colour string Java's `new Color(String)` rejects. Port of
@@ -125,6 +195,29 @@ mod tests {
                 matches!(Color::from_hex(text), Err(InvalidHexColor(_))),
                 "{text}"
             );
+        }
+        // Java's parseInt reads Unicode decimal digits, fullwidth letters and a sign.
+        for (text, hex) in [
+            ("\u{FF21}\u{FF22}\u{FF23}", "#aabbcc"),
+            ("\u{FF11}\u{FF12}\u{FF13}", "#112233"),
+            ("\u{660}\u{661}\u{662}\u{663}\u{664}\u{665}", "#012345"),
+            ("-00001", "#ffffff"),
+            ("+12345", "#012345"),
+        ] {
+            assert_eq!(
+                Color::from_hex(text).map(|c| c.to_hex()),
+                Ok(hex.to_string()),
+                "{text}"
+            );
+        }
+        for text in [
+            "+",
+            "-ab",
+            "+-1234",
+            "\u{1D7CE}\u{1D7CF}\u{1D7D0}",
+            "\u{FF27}bc",
+        ] {
+            assert!(Color::from_hex(text).is_err(), "{text}");
         }
         assert_eq!(
             Color::from_hex("#aabbccdd"),

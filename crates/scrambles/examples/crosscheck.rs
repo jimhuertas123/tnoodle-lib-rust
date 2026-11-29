@@ -426,7 +426,19 @@ fn print_draw_cases() {
             scramble,
         );
     }
+    // Java splits on ASCII whitespace after a leading separator too, so these
+    // have an empty or unknown move (Verifier finding).
     for (puzzle, scramble) in [
+        (PuzzleType::Three, " R"),
+        (PuzzleType::Three, "\nR"),
+        (PuzzleType::Three, "\u{0B}R"),
+        (PuzzleType::Three, "R\u{A0}U"),
+        (PuzzleType::Three, "R\u{2003}U"),
+        (PuzzleType::Three, "R\u{85}U"),
+        (PuzzleType::Three, "R \t U \n"),
+        (PuzzleType::Clock, " UR1+"),
+        (PuzzleType::Mega, "\tR++"),
+        (PuzzleType::Mega, "\nR++ D--"),
         (PuzzleType::Two, "R x"),
         (PuzzleType::Two, "R y"),
         (PuzzleType::Two, "R z"),
@@ -454,15 +466,26 @@ fn main() {
     print_java_random_cases();
     print_min2phase_table_cases();
 
-    // Canonicalization (AlgorithmBuilder).
-    for size in 2..=7 {
+    // Canonicalization (AlgorithmBuilder), and the same messy algorithms drawn:
+    // wide, numbered-wide and rotation moves that seeded scrambles never contain.
+    let cubes = [
+        PuzzleType::Two,
+        PuzzleType::Three,
+        PuzzleType::Four,
+        PuzzleType::Five,
+        PuzzleType::Six,
+        PuzzleType::Seven,
+    ];
+    for (size, cube) in (2..=7).zip(cubes) {
         for _ in 0..40 * scale {
             let alg = messy_algorithm(&mut rng, size, 30, false);
             println!("canon\t{size}\t{alg}\t{}", canonicalize(size, &alg));
+            print_draw_case("draw-cube", cube, None, &alg);
         }
         for _ in 0..10 * scale {
             let alg = messy_algorithm(&mut rng, size, 30, true);
             println!("canonrot\t{size}\t{alg}\t{}", canonicalize(size, &alg));
+            print_draw_case("draw-cube", cube, None, &alg);
         }
     }
     print_draw_cases();

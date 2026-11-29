@@ -65,7 +65,7 @@ intentional difference.
   `USE_COMBP_PRUN` and `USE_CONJ_PRUN` on): `N_COMB` is 140, `CoordTables` gains
   `twist_flip_prun`, `CoordCube::set_with_prun` takes `&mut self` and returns `bool`, and
   `CoordCube` gains `calc_pruning` and `do_move_prun_conj` (`CoordCube`).
-- `tnoodle_min2phase::phase2` (`Phase2Tables`, `PHASE2_TABLES`) is removed: phase 2 uses Java's
+- `tnoodle_min2phase::phase2` (`Phase2Tables`, its `prun`, and `PHASE2_TABLES`) is removed: phase 2 uses Java's
   symmetry-reduced tables (`CoordCube`).
 - `tnoodle_threephase::search::Search::random_state`, `tools::random_cube` and the piece
   constructors (`new_random`) take `&mut JavaRandom` (`Search.randomState(Random)`); the phase-1 candidate queue
@@ -103,4 +103,7 @@ intentional difference.
 - `tnoodle_svglite::Color::GREEN` is `#00ff00` and `ORANGE` is removed (`Color.GREEN`);
   `from_hex` parses three or six digits and returns `InvalidHexColor`, which replaces
   `InvalidHexColorError` (`new Color(String)`); `to_hex` never writes the alpha (`Color.toHex`).
+- `tnoodle_scrambles::puzzle::split_algorithm` splits as Java does: a leading separator gives an
+  empty first move, and only ASCII whitespace separates moves, so `" R"` or `"R\u{A0}U"` is an
+  invalid scramble everywhere a scramble is applied (`AlgorithmBuilder.splitAlgorithm`).
 - Every crate is versioned `0.20.0`, after the tnoodle-lib release it mirrors (tnoodle-lib `v0.20.0`).
