@@ -10,12 +10,12 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use tnoodle_random::JavaRandom;
-use tnoodle_svglite::{Color, Dimension, Svg};
+use tnoodle_svglite::{Color, Dimension, Element, Svg};
 
 use crate::algorithm_builder::{AlgorithmBuilder, MergingMode};
-use crate::puzzle::{Puzzle, PuzzleError, PuzzleState, PuzzleStateAndGenerator};
+use crate::puzzle::{ColorScheme, Puzzle, PuzzleError, PuzzleState, PuzzleStateAndGenerator};
 
-use super::cube_svg::{self, NUM_FACES};
+use super::cube_slices::{self, NUM_FACES};
 
 /// Face names in Java `Face` enum order.
 const FACE_NAMES: [&str; NUM_FACES] = ["R", "U", "F", "L", "D", "B"];
@@ -27,6 +27,9 @@ const D: u8 = 4;
 const B: u8 = 5;
 
 const DIR_TO_STR: [&str; 4] = ["", "", "2", "'"];
+/// Drawing layout, as Java's `gap` and `cubieSize`.
+const GAP: usize = 2;
+const CUBIE_SIZE: usize = 10;
 const DEFAULT_LENGTHS: [i32; 12] = [0, 0, 25, 25, 40, 60, 80, 100, 120, 140, 160, 180];
 const MAX_SIZE: usize = 11;
 
@@ -94,7 +97,7 @@ fn slice_perm(size: usize, face: u8, dir: usize, inner_slice: usize) -> Perm {
         })
         .collect();
     for slice in 0..=inner_slice {
-        cube_svg::apply_slice(&mut image, size, face, slice, dir);
+        cube_slices::apply_slice(&mut image, size, face, slice, dir);
     }
     image.into_iter().flatten().flatten().collect()
 }
@@ -261,14 +264,41 @@ impl PuzzleState for CubeState {
         self.bld_corner_solved()
     }
 
-    fn draw_scramble(&self, _colors: &HashMap<String, Color>) -> Svg {
+    /// Port of `CubeState.drawScramble`: the faces of the net in Java's
+    /// order L, D, B, R, U, F, one black-stroked square per sticker.
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "pixel coordinates below 300, exact in f64"
+    )]
+    fn draw_scramble(&self, colors: &ColorScheme) -> Svg {
         let n = self.size;
-        let image: Vec<Vec<Vec<u8>>> = self
-            .image
-            .chunks(n * n)
-            .map(|face| face.chunks(n).map(<[u8]>::to_vec).collect())
-            .collect();
-        cube_svg::render_image(n, &image)
+        let side = n * CUBIE_SIZE;
+        let mut svg = Svg::new(preferred_size(n));
+        let faces = [
+            (L, GAP, 2 * GAP + side),
+            (D, 2 * GAP + side, 3 * GAP + 2 * side),
+            (B, 4 * GAP + 3 * side, 2 * GAP + side),
+            (R, 3 * GAP + 2 * side, 2 * GAP + side),
+            (U, 2 * GAP + side, GAP),
+            (F, 2 * GAP + side, 2 * GAP + side),
+        ];
+        for (face, x, y) in faces {
+            for row in 0..n {
+                for col in 0..n {
+                    let mut rect = Element::rectangle(
+                        (x + col * CUBIE_SIZE) as f64,
+                        (y + row * CUBIE_SIZE) as f64,
+                        CUBIE_SIZE as f64,
+                        CUBIE_SIZE as f64,
+                    );
+                    let sticker = FACE_NAMES[self.sticker(face, row, col) as usize];
+                    rect.set_fill(colors.get(sticker).copied());
+                    rect.set_stroke(Some(Color::BLACK));
+                    svg.append_child(rect);
+                }
+            }
+        }
+        svg
     }
 
     fn apply(&self, mv: &str) -> Result<Self, PuzzleError> {
@@ -278,6 +308,13 @@ impl PuzzleState for CubeState {
             .map(|&i| self.successor(i))
             .ok_or_else(|| PuzzleError::InvalidMove(format!("Unrecognized turn {mv}")))
     }
+}
+
+/// Port of `CubePuzzle.getPreferredSize()`: room for the net of four faces
+/// across and three down.
+fn preferred_size(size: usize) -> Dimension {
+    let face_width = size * CUBIE_SIZE + GAP;
+    Dimension::new((face_width * 4 + GAP) as i32, (face_width * 3 + GAP) as i32)
 }
 
 // ---------------------------------------------------------------------------
@@ -404,12 +441,23 @@ impl Puzzle for CubePuzzle {
         &self.long_name
     }
 
-    fn default_color_scheme(&self) -> HashMap<String, Color> {
-        HashMap::new()
+    /// Port of `CubePuzzle.getDefaultColorScheme()`.
+    fn default_color_scheme(&self) -> ColorScheme {
+        [
+            ("B", Color::BLUE),
+            ("D", Color::YELLOW),
+            ("F", Color::GREEN),
+            ("L", Color::new(255, 128, 0)),
+            ("R", Color::RED),
+            ("U", Color::WHITE),
+        ]
+        .into_iter()
+        .map(|(face, color)| (face.to_string(), color))
+        .collect()
     }
 
     fn preferred_size(&self) -> Dimension {
-        cube_svg::preferred_size(self.size)
+        preferred_size(self.size)
     }
 
     fn solved_state(&self) -> CubeState {
@@ -477,6 +525,29 @@ mod tests {
         };
         assert_eq!(names(2), expected("RUF"));
         assert_eq!(names(3), expected("RUFLDB"));
+    }
+
+    #[test]
+    fn three_by_three_moves_match_min2phase() {
+        for scramble in [
+            "",
+            "R",
+            "U",
+            "F",
+            "D",
+            "L",
+            "B",
+            "R' U2 F' D2 L' B2",
+            "R U R' F2 D B' L U2 R D' F L2 B2 U R2 D2 L' F B",
+            "R U R' U' R' F R2 U' R' U' R U R' F'",
+        ] {
+            let ours = CubeState::solved(3)
+                .apply_algorithm(scramble)
+                .unwrap()
+                .to_face_cube();
+            let theirs = tnoodle_min2phase::tools::from_scramble(scramble).unwrap();
+            assert_eq!(ours, theirs, "{scramble}");
+        }
     }
 
     #[test]

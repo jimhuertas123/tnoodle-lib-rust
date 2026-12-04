@@ -2,9 +2,12 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::hash::Hash;
 
 use tnoodle_random::JavaRandom;
-use tnoodle_svglite::{Color, Dimension, Svg};
+use tnoodle_svglite::{Color, Dimension, Element, Svg};
 
 use crate::algorithm_builder::{AlgorithmBuilder, MergingMode};
+
+/// Colours by face name, ordered as Java's `getFaceNames()` sorts them.
+pub type ColorScheme = BTreeMap<String, Color>;
 
 // ---------------------------------------------------------------------------
 // Errors
@@ -90,8 +93,9 @@ pub trait PuzzleState: Clone + Eq + Hash + Send + Sync + Sized {
         self.get_normalized() == other.get_normalized()
     }
 
-    /// Draw this state as an SVG image.
-    fn draw_scramble(&self, colors: &HashMap<String, Color>) -> Svg;
+    /// Draw this state as an SVG image with a complete colour scheme. Port of
+    /// `PuzzleState.drawScramble(Map<String, Color>)`.
+    fn draw_scramble(&self, colors: &ColorScheme) -> Svg;
 
     /// Cost of performing a move. Default is 1.
     fn get_move_cost(&self, _mv: &str) -> i32 {
@@ -147,7 +151,14 @@ pub trait Puzzle: Send + Sync {
 
     fn short_name(&self) -> &str;
     fn long_name(&self) -> &str;
-    fn default_color_scheme(&self) -> HashMap<String, Color>;
+    /// Port of `getDefaultColorScheme()`.
+    fn default_color_scheme(&self) -> ColorScheme;
+
+    /// Port of `getFaceNames()`: the default scheme's names, sorted.
+    fn face_names(&self) -> Vec<String> {
+        self.default_color_scheme().into_keys().collect()
+    }
+
     fn preferred_size(&self) -> Dimension;
     fn solved_state(&self) -> Self::State;
     fn random_move_count(&self) -> i32;
@@ -199,22 +210,35 @@ pub trait Puzzle: Send + Sync {
         state.equals_normalized(&self.solved_state())
     }
 
-    /// Draw a scramble as SVG.
+    /// Draw a scramble as SVG. Port of `Puzzle.drawScramble(scramble, colorScheme)`:
+    /// the given entries merged over the default scheme, the scramble applied
+    /// to the solved state, and every element moved into a group translated by
+    /// half a pixel.
     ///
     /// # Errors
     ///
-    /// [`PuzzleError::InvalidMove`] when the scramble has a move this puzzle does not have.
+    /// [`PuzzleError::InvalidScramble`] with the scramble when it has a move this
+    /// puzzle does not have, where Java throws `InvalidScrambleException`.
     fn draw_scramble(
         &self,
         scramble: &str,
-        color_scheme: Option<&HashMap<String, Color>>,
+        color_scheme: Option<&ColorScheme>,
     ) -> Result<Svg, PuzzleError> {
         let mut colors = self.default_color_scheme();
         if let Some(scheme) = color_scheme {
             colors.extend(scheme.iter().map(|(k, v)| (k.clone(), *v)));
         }
         let state = self.solved_state().apply_algorithm(scramble)?;
-        Ok(state.draw_scramble(&colors))
+        let mut svg = state.draw_scramble(&colors);
+        // Java: "a hack I don't fully understand that prevents aliasing of
+        // vertical and horizontal lines".
+        let mut g = Element::group();
+        for child in svg.take_children() {
+            g.append_child(child);
+        }
+        g.translate(0.5, 0.5);
+        svg.append_child(g);
+        Ok(svg)
     }
 }
 
@@ -469,14 +493,22 @@ impl<S> SortedBuckets<S> {
 // Utilities
 // ---------------------------------------------------------------------------
 
-/// Split a scramble algorithm string into individual moves.
+/// Split a scramble into moves. Port of `AlgorithmBuilder.splitAlgorithm`:
+/// nothing when `trim()` leaves nothing, otherwise `split("\\s+")`, so a
+/// leading separator gives an empty first move (which no puzzle has) and only
+/// ASCII whitespace separates moves.
 #[must_use]
 pub fn split_algorithm(algorithm: &str) -> Vec<&str> {
-    let trimmed = algorithm.trim();
-    if trimmed.is_empty() {
+    // Java's trim() strips every char up to U+0020; regex `\s` is [ \t\n\x0B\f\r].
+    if algorithm.trim_matches(|c| c <= ' ').is_empty() {
         return Vec::new();
     }
-    trimmed.split_whitespace().collect()
+    let mut pieces = algorithm.split([' ', '\t', '\n', '\u{0B}', '\u{0C}', '\r']);
+    let first = pieces.next().unwrap_or_default();
+    // A run of separators is one split; Java drops trailing empty strings.
+    std::iter::once(first)
+        .chain(pieces.filter(|p| !p.is_empty()))
+        .collect()
 }
 
 /// Pick a random key from a `HashMap`.
@@ -504,6 +536,11 @@ mod tests {
     fn split_algorithm_basic() {
         assert_eq!(split_algorithm("R U R' F"), vec!["R", "U", "R'", "F"]);
         assert_eq!(split_algorithm(""), Vec::<&str>::new());
-        assert_eq!(split_algorithm("  R  U  "), vec!["R", "U"]);
+        // Java: "  R  U  ".split("\\s+") is ["", "R", "U"].
+        assert_eq!(split_algorithm("  R  U  "), vec!["", "R", "U"]);
+        assert_eq!(split_algorithm("R\n\tU  "), vec!["R", "U"]);
+        assert_eq!(split_algorithm(" \n\u{0B} "), Vec::<&str>::new());
+        assert_eq!(split_algorithm("R\u{A0}U"), vec!["R\u{A0}U"]);
+        assert_eq!(split_algorithm("R\u{85}U"), vec!["R\u{85}U"]);
     }
 }

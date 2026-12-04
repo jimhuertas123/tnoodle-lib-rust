@@ -3,7 +3,8 @@
 pub mod big_cubes;
 pub mod clock;
 pub mod cube_puzzle;
-pub mod cube_svg;
+pub(crate) mod cube_slices;
+pub mod drawing;
 pub mod four_by_four;
 pub mod megaminx;
 pub mod pyraminx;
@@ -13,6 +14,10 @@ pub mod three_by_three;
 pub mod two_by_two;
 
 use crate::puzzle_registry::PuzzleType;
+pub use drawing::{
+    ColorSchemeError, DrawError, default_color_scheme, face_names, generate_scramble_svg,
+    generate_scramble_svg_with, parse_color_scheme,
+};
 pub use tnoodle_min2phase::search::SearchBudget;
 use tnoodle_random::JavaRandom;
 
@@ -102,23 +107,4 @@ pub fn generate_seeded_scrambles(puzzle_type: PuzzleType, seed: &str, count: usi
     (0..count)
         .map(|_| generate_wca_scramble(puzzle_type, &mut rng, &ScrambleOptions::SEEDED))
         .collect()
-}
-
-/// Generate SVG for a scramble visualization.
-#[must_use]
-pub fn generate_scramble_svg(puzzle_type: PuzzleType, scramble: &str) -> String {
-    match puzzle_type {
-        PuzzleType::Two => cube_svg::render_cube_svg(2, scramble),
-        PuzzleType::Three | PuzzleType::ThreeNi | PuzzleType::ThreeFm => {
-            cube_svg::render_cube_svg(3, scramble)
-        }
-        PuzzleType::Four | PuzzleType::FourFast | PuzzleType::FourNi => {
-            cube_svg::render_cube_svg(4, scramble)
-        }
-        PuzzleType::Five | PuzzleType::FiveNi => cube_svg::render_cube_svg(5, scramble),
-        PuzzleType::Six => cube_svg::render_cube_svg(6, scramble),
-        PuzzleType::Seven => cube_svg::render_cube_svg(7, scramble),
-        // Other puzzles: placeholder
-        _ => String::new(),
-    }
 }

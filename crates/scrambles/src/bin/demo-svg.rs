@@ -1,8 +1,8 @@
-use tnoodle_scrambles::puzzles::cube_svg::render_cube_svg;
+use tnoodle_scrambles::{PuzzleType, generate_scramble_svg};
 
 fn main() {
     let scramble = "R U R' F2 D B' L U2";
-    let svg = render_cube_svg(3, scramble);
+    let svg = generate_scramble_svg(PuzzleType::Three, scramble).expect("valid 3x3 scramble");
 
     let path = "test_cube.svg";
     std::fs::write(path, &svg).unwrap();
